@@ -5,20 +5,205 @@
             "level": "risk",
             "message": "检测到Base64编码命令（存在风险）"
         },
+        "base64_variants": {
+            "regex": "base64\\s+(-d|--decode|-D)|certutil\\s+(-decode|-decodehex)|[A-Za-z0-9+/]{40,}={0,2}",
+            "level": "risk",
+            "message": "风险：检测到Base64解码/超长Base64串，可能隐藏恶意载荷"
+        },
         "remote_url": {
             "regex": "(http:\\/\\/|https:\\/\\/|ftp:\\/\\/|\\/\\/|curl|wget|Invoke-WebRequest|iwr)[^\\s]+",
             "level": "risk",
             "message": "风险：检测到陌生远程网址/远程下载命令"
         },
-        "function_keyword": {
-            "regex": "function|eval|Invoke-Expression|iex|exec|shell_exec",
+        "remote_download_exec": {
+            "regex": "(curl|wget|Invoke-WebRequest|iwr|bitsadmin|certutil\\s+-urlcache)[^|;&]*\\|\\s*(bash|sh|python|perl|ruby|powershell|cmd|iex|eval)",
             "level": "risk",
-            "message": "风险：检测到危险执行关键字（function/eval/iex等），需关注执行结果"
+            "message": "风险：检测到远程下载后直接执行（curl|bash、wget|sh等），高度可疑"
+        },
+        "function_keyword": {
+            "regex": "function|eval|Invoke-Expression|iex|exec|shell_exec|assert|system\\s*\\(|passthru|popen|proc_open|pcntl_exec",
+            "level": "risk",
+            "message": "风险：检测到危险执行关键字（function/eval/iex/system等），需关注执行结果"
         },
         "encoding_convert": {
-            "regex": "iconv|chcp|encoding|decode|encode",
+            "regex": "iconv|chcp|encoding|decode|encode|xxd|od\\s+-|hexdump|uudecode|uuencode",
             "level": "risk",
-            "message": "风险：检测到编码转换命令，可能用于隐藏恶意行为"
+            "message": "风险：检测到编码转换/十六进制查看命令，可能用于隐藏恶意行为"
+        },
+        "obfuscation": {
+            "regex": "(\\$\\{?[A-Za-z_]\\w*\\}?\\s*\\+\\s*\\$\\{?[A-Za-z_]\\w*\\}?)|(chr\\s*\\(\\s*\\d+\\s*\\)\\s*\\.\\s*chr)|(String\\.fromCharCode)|(\\^\\s*[A-Za-z0-9]+\\s*\\^)|(\\-join\\s*\\()|(\\[char\\]\\d+)",
+            "level": "risk",
+            "message": "风险：检测到字符串拼接/字符编码混淆技术，可能用于绕过静态检测"
+        },
+        "sensitive_file": {
+            "regex": "(\\/etc\\/passwd|\\/etc\\/shadow|\\/etc\\/sudoers|\\/root\\/\\.ssh\\/|id_rsa|id_dsa|authorized_keys|\\.aws\\/credentials|\\.kube\\/config|\\.docker\\/config\\.json|\\.npmrc|\\.pypirc|\\.git-credentials|\\.env)",
+            "level": "risk",
+            "message": "风险：检测到敏感文件访问（密钥/凭证/配置），可能导致信息泄露"
+        },
+        "reverse_shell": {
+            "regex": "(bash\\s+-i\\s+>&|sh\\s+-i\\s+>&|nc\\s+.*-e\\s+\\/bin\\/(ba)?sh|ncat\\s+.*-e|socat\\s+.*exec|python\\s+-c\\s+['\"]import\\s+socket|perl\\s+-e\\s+['\"]use\\s+Socket|php\\s+-r\\s+['\"]\\$sock|ruby\\s+-rsocket)",
+            "level": "risk",
+            "message": "风险：检测到反弹Shell命令，攻击者可能获取远程控制权"
+        },
+        "data_exfiltration": {
+            "regex": "(curl|wget|nc|ncat|scp|rsync|ftp|sftp)\\s+.*(-F\\s+.*@|--upload-file|-T\\s+|--data-binary|--data\\s+@)",
+            "level": "risk",
+            "message": "风险：检测到数据外传/上传命令，可能造成敏感数据泄露"
+        },
+        "history_clear": {
+            "regex": "(history\\s+-c|>\\s*~\\/\\.bash_history|>\\s*~\\/\\.zsh_history|Remove-Item\\s+.*ConsoleHost_history|Clear-History|wevtutil\\s+cl|rm\\s+.*\\/var\\/log\\/)",
+            "level": "risk",
+            "message": "风险：检测到清除命令历史/日志命令，可能用于抹除攻击痕迹"
+        },
+        "cron_persistence": {
+            "regex": "(crontab\\s+-e|crontab\\s+.*\\/|echo\\s+.*>>\\s*\\/etc\\/cron|echo\\s+.*>>\\s*\\/var\\/spool\\/cron|schtasks\\s+\\/create|at\\s+\\d|systemctl\\s+enable)",
+            "level": "risk",
+            "message": "风险：检测到计划任务/开机自启持久化命令，可能植入后门"
+        },
+        "user_management": {
+            "regex": "(useradd|adduser|usermod|passwd\\s+|chpasswd|net\\s+user\\s+.*\\/add|net\\s+localgroup\\s+administrators\\s+.*\\/add)",
+            "level": "risk",
+            "message": "风险：检测到用户/密码管理命令，可能用于创建后门账户或提权"
+        },
+        "firewall_disable": {
+            "regex": "(iptables\\s+-F|iptables\\s+-X|ufw\\s+disable|firewall-cmd\\s+--panic-on|netsh\\s+advfirewall\\s+set\\s+allprofiles\\s+state\\s+off|Set-NetFirewallProfile\\s+-Enabled\\s+False)",
+            "level": "risk",
+            "message": "风险：检测到关闭/清空防火墙规则命令，可能为后续攻击铺路"
+        },
+        "package_install": {
+            "regex": "(apt-get\\s+install|apt\\s+install|yum\\s+install|dnf\\s+install|pacman\\s+-S|apk\\s+add|pip\\s+install|npm\\s+install\\s+-g|gem\\s+install|cargo\\s+install|go\\s+install)",
+            "level": "risk",
+            "message": "风险：检测到软件包安装命令，可能安装恶意工具或后门依赖"
+        },
+        "network_scan": {
+            "regex": "(nmap\\s+|masscan\\s+|nc\\s+-z|ncat\\s+-z|telnet\\s+|ping\\s+-c\\s+\\d+\\s+.*\\/24|for\\s+i\\s+in\\s+.*seq.*;.*ping)",
+            "level": "risk",
+            "message": "风险：检测到网络扫描/探测命令，可能用于信息收集"
+        },
+        "container_escape": {
+            "regex": "(docker\\s+run\\s+.*--privileged|docker\\s+exec\\s+.*--privileged|nsenter\\s+-t\\s+1\\s+-m\\s+-u\\s+-i\\s+-n\\s+-p|mount\\s+.*\\/var\\/run\\/docker.sock|chroot\\s+.*\\/host|unshare\\s+-r)",
+            "level": "risk",
+            "message": "风险：检测到容器逃逸相关命令，可能导致宿主机被控"
+        },
+        "cloud_metadata": {
+            "regex": "(169\\.254\\.169\\.254|metadata\\.google\\.internal|100\\.100\\.100\\.200|metadata\\.azure\\.com|169\\.254\\.170\\.2)",
+            "level": "risk",
+            "message": "风险：检测到云元数据服务访问，可能窃取云凭证"
+        },
+        "webshell": {
+            "regex": "(eval\\s*\\(\\s*\\$_(POST|GET|REQUEST|COOKIE)|assert\\s*\\(\\s*\\$_(POST|GET|REQUEST)|base64_decode\\s*\\(\\s*\\$_(POST|GET)|system\\s*\\(\\s*\\$_(POST|GET)|passthru\\s*\\(\\s*\\$_(POST|GET)|shell_exec\\s*\\(\\s*\\$_(POST|GET))",
+            "level": "risk",
+            "message": "风险：检测到WebShell特征代码，可能已被植入后门"
+        },
+        "sql_injection": {
+            "regex": "(union\\s+select|or\\s+1\\s*=\\s*1|and\\s+1\\s*=\\s*1|'\\s*or\\s+'1'\\s*=\\s*'1|;\\s*drop\\s+table|;\\s*delete\\s+from|sleep\\s*\\(\\s*\\d+\\s*\\)|benchmark\\s*\\()",
+            "level": "risk",
+            "message": "风险：检测到SQL注入特征，可能导致数据库被攻击"
+        },
+        "command_injection": {
+            "regex": "(;\\s*(cat|ls|id|whoami|uname|curl|wget|nc|bash|sh|python|perl|php)\\s+|\\|\\s*(cat|ls|id|whoami|curl|wget|nc|bash|sh)\\s+|`(cat|ls|id|whoami|curl|wget|nc|bash|sh)\\s+[^`]*`)",
+            "level": "risk",
+            "message": "风险：检测到命令注入特征，可能导致远程命令执行"
+        },
+        "env_var_tamper": {
+            "regex": "(export\\s+PATH=|set\\s+PATH=|\\$PATH\\s*=|LD_PRELOAD=|LD_LIBRARY_PATH=|PYTHONPATH=|NODE_PATH=|CLASSPATH=)",
+            "level": "risk",
+            "message": "风险：检测到环境变量篡改命令，可能劫持程序执行流"
+        },
+        "ssl_disable": {
+            "regex": "(curl\\s+.*-k|wget\\s+.*--no-check-certificate|git\\s+config\\s+--global\\s+http\\.sslVerify\\s+false|npm\\s+config\\s+set\\s+strict-ssl\\s+false|pip\\s+install\\s+--trusted-host)",
+            "level": "risk",
+            "message": "风险：检测到禁用SSL证书校验命令，可能遭受中间人攻击"
+        },
+        "scheduled_task": {
+            "regex": "(schtasks|Task Scheduler|Register-ScheduledTask|crontab|systemd-run|at\\s+now)",
+            "level": "risk",
+            "message": "风险：检测到计划任务创建命令，可能用于持久化"
+        },
+        "clipboard": {
+            "regex": "(xclip|xsel|clip\\.exe|Get-Clipboard|Set-Clipboard|pbpaste|pbcopy)",
+            "level": "risk",
+            "message": "风险：检测到剪贴板操作命令，可能窃取或注入剪贴板内容"
+        },
+        "keylogger": {
+            "regex": "(logkeys|keylogger|pykeylogger|xinput\\s+test|Get-Key|SetWindowsHookEx|pynput\\.keyboard)",
+            "level": "risk",
+            "message": "风险：检测到键盘记录器相关命令/API，可能窃取用户输入"
+        },
+        "screen_capture": {
+            "regex": "(screencapture|import\\s+-window|scrot|gnome-screenshot|ffmpeg\\s+.*-f\\s+x11grab|Get-Screenshot)",
+            "level": "risk",
+            "message": "风险：检测到屏幕截图/录屏命令，可能泄露敏感信息"
+        },
+        "crypto_mining": {
+            "regex": "(xmrig|minerd|cpuminer|ethminer|stratum\\+tcp|cryptonight|randomx|--donate-level)",
+            "level": "risk",
+            "message": "风险：检测到加密货币挖矿特征，可能消耗系统资源"
+        },
+        "ransomware": {
+            "regex": "(vssadmin\\s+delete\\s+shadows|wbadmin\\s+delete\\s+catalog|bcdedit\\s+.*recoveryenabled\\s+no|cipher\\s+\\/w|openssl\\s+enc\\s+-aes|gpg\\s+--encrypt|.*\\.locked|.*\\.encrypted|README.*DECRYPT)",
+            "level": "risk",
+            "message": "风险：检测到勒索软件特征（删除卷影/加密文件/勒索信），极度危险"
+        },
+        "lateral_movement": {
+            "regex": "(psexec|wmiexec|smbexec|atexec|winrs|ssh\\s+.*@|scp\\s+.*@|rsync\\s+.*@|net\\s+use\\\\|Invoke-Command\\s+-ComputerName)",
+            "level": "risk",
+            "message": "风险：检测到横向移动命令，攻击者可能在内网扩散"
+        },
+        "privilege_escalation": {
+            "regex": "(sudo\\s+su|sudo\\s+-i|sudo\\s+bash|su\\s+-\\s*root|pkexec|doas|runas\\s+\\/user:administrator|net\\s+localgroup\\s+administrators)",
+            "level": "risk",
+            "message": "风险：检测到权限提升命令，可能获取更高权限"
+        },
+        "antivirus_disable": {
+            "regex": "(Set-MpPreference\\s+-DisableRealtimeMonitoring\\s+\\$true|netsh\\s+advfirewall\\s+set\\s+allprofiles\\s+state\\s+off|sc\\s+stop\\s+WinDefend|systemctl\\s+stop\\s+clamav|pkill\\s+clamd|killall\\s+falcon-sensor)",
+            "level": "risk",
+            "message": "风险：检测到禁用杀毒/安全软件命令，可能为攻击做准备"
+        },
+        "log_tampering": {
+            "regex": "(sed\\s+-i\\s+.*\\/var\\/log|truncate\\s+-s\\s+0\\s+.*\\/var\\/log|>\\s*\\/var\\/log\\/|wevtutil\\s+cl|Clear-EventLog|Remove-EventLog)",
+            "level": "risk",
+            "message": "风险：检测到日志篡改/清除命令，可能抹除攻击痕迹"
+        },
+        "git_secrets": {
+            "regex": "(git\\s+clone\\s+.*\\.git|git\\s+log\\s+-p|git\\s+diff\\s+.*HEAD~|git\\s+show\\s+.*:|git\\s+reflog|\\.git\\/config|\\.git\\/HEAD)",
+            "level": "risk",
+            "message": "风险：检测到Git仓库敏感操作，可能泄露代码或凭证"
+        },
+        "database_access": {
+            "regex": "(mysql\\s+-u\\s+root|psql\\s+-U\\s+postgres|mongo\\s+.*--host|redis-cli\\s+-h|sqlplus\\s+.*\\/|sqlcmd\\s+-S)",
+            "level": "risk",
+            "message": "风险：检测到数据库直接访问命令，可能导致数据泄露"
+        },
+        "file_permission": {
+            "regex": "(chmod\\s+[0-7]{3,4}\\s+|chown\\s+.*:|chgrp\\s+.*:|attrib\\s+.*[+-][RHSA])",
+            "level": "risk",
+            "message": "风险：检测到文件权限修改命令，可能导致权限失控"
+        },
+        "archive_extract": {
+            "regex": "(tar\\s+-x|unzip\\s+|7z\\s+x|rar\\s+x|gunzip|bunzip2|xz\\s+-d|zcat)",
+            "level": "risk",
+            "message": "风险：检测到压缩包解压命令，可能释放隐藏的恶意文件"
+        },
+        "system_info": {
+            "regex": "(systeminfo|uname\\s+-a|hostnamectl|lsb_release\\s+-a|cat\\s+\\/etc\\/os-release|wmic\\s+os\\s+get|Get-ComputerInfo|whoami\\s+\\/all|net\\s+user\\s+%USERNAME%)",
+            "level": "risk",
+            "message": "风险：检测到系统信息收集命令，可能用于攻击前侦察"
+        },
+        "process_list": {
+            "regex": "(ps\\s+aux|ps\\s+-ef|tasklist|Get-Process|top\\s+-b|htop|atop|w\\s*$|who\\s*$|last\\s*$|netstat\\s+-tulpn|ss\\s+-tulpn)",
+            "level": "risk",
+            "message": "风险：检测到进程/网络连接查看命令，可能用于侦察"
+        },
+        "shell_history": {
+            "regex": "(cat\\s+.*\\.bash_history|cat\\s+.*\\.zsh_history|Get-Content\\s+.*ConsoleHost_history|history\\s*$|fc\\s+-l)",
+            "level": "risk",
+            "message": "风险：检测到命令历史查看，可能泄露敏感操作记录"
+        },
+        "crypto_operation": {
+            "regex": "(openssl\\s+(enc|genrsa|rsa|dgst)|gpg\\s+--|certutil\\s+-\\w+|age\\s+-e|age\\s+-d)",
+            "level": "risk",
+            "message": "风险：检测到加密/解密/签名操作，可能用于隐藏数据或伪造凭证"
         }
     },
     "windows": {
@@ -34,6 +219,18 @@
             {
                 "regex": "(del|erase)\\s+.*(\\/f|\\/s|\\/q).*System32|(del|erase)\\s+.*Windows\\\\System32",
                 "message": "极其危险：检测到强制删除系统核心文件（System32）的命令"
+            },
+            {
+                "regex": "(vssadmin\\s+delete\\s+shadows|wbadmin\\s+delete\\s+catalog|bcdedit\\s+.*recoveryenabled\\s+no)",
+                "message": "极其危险：检测到删除卷影副本/禁用系统恢复，典型勒索软件行为"
+            },
+            {
+                "regex": "(cipher\\s+\\/w.*|sdelete\\s+.*-p\\s+\\d+|wevtutil\\s+cl|Clear-EventLog)",
+                "message": "极其危险：检测到磁盘擦除/日志清除命令，可能销毁取证证据"
+            },
+            {
+                "regex": "(reg\\s+delete\\s+HKLM\\\\SAM|reg\\s+delete\\s+HKLM\\\\SECURITY|reg\\s+delete\\s+HKLM\\\\SYSTEM)",
+                "message": "极其危险：检测到删除注册表SAM/SECURITY/SYSTEM配置单元，可导致系统崩溃"
             }
         ],
         "danger": [
@@ -56,6 +253,26 @@
             {
                 "regex": "reg\\s+delete|reg\\s+add\\s+.*HKLM|reg\\s+add\\s+.*HKCU",
                 "message": "危险：检测到修改/删除注册表关键项命令"
+            },
+            {
+                "regex": "(bcdedit\\s+.*\\/set.*safeboot|bcdedit\\s+.*\\/deletevalue|bootrec\\s+\\/fixmbr|bootrec\\s+\\/fixboot)",
+                "message": "危险：检测到修改启动配置/引导记录命令，可能导致系统无法启动"
+            },
+            {
+                "regex": "(net\\s+user\\s+.*\\/add\\s+.*\\/domain|net\\s+group\\s+\"Domain Admins\"\\s+.*\\/add|dsadd\\s+user)",
+                "message": "危险：检测到域内用户/管理员组添加命令，可能创建后门账户"
+            },
+            {
+                "regex": "(wmic\\s+process\\s+call\\s+create|wmic\\s+\\/node:.*process\\s+call\\s+create|Invoke-WmiMethod\\s+-Class\\s+Win32_Process)",
+                "message": "危险：检测到WMI远程进程创建，常用于横向移动"
+            },
+            {
+                "regex": "(Set-ExecutionPolicy\\s+.*(Unrestricted|Bypass)|powershell\\s+.*-ExecutionPolicy\\s+Bypass)",
+                "message": "危险：检测到绕过PowerShell执行策略，可能运行未签名恶意脚本"
+            },
+            {
+                "regex": "(Enable-PSRemoting|winrm\\s+quickconfig|Set-Item\\s+WSMan:\\\\localhost\\\\Client\\\\TrustedHosts)",
+                "message": "危险：检测到启用PowerShell远程管理，可能为横向移动做准备"
             }
         ],
         "risk": [
@@ -70,6 +287,86 @@
             {
                 "regex": "copy\\s+.*\\\\system32|move\\s+.*\\\\system32",
                 "message": "风险：检测到向系统目录复制/移动文件，可能篡改系统文件"
+            },
+            {
+                "regex": "(mshta\\s+|regsvr32\\s+.*\\/s\\s+.*\\.dll|rundll32\\s+.*\\.dll|wscript\\s+.*\\.vbs|cscript\\s+.*\\.vbs)",
+                "message": "风险：检测到使用系统签名程序执行脚本/载荷，可能绕过应用白名单"
+            },
+            {
+                "regex": "(certutil\\s+-urlcache|certutil\\s+-split|certutil\\s+-decode|bitsadmin\\s+\\/transfer)",
+                "message": "风险：检测到利用certutil/bitsadmin下载/解码文件，常用于绕过网络检测"
+            },
+            {
+                "regex": "(schtasks\\s+\\/create|Register-ScheduledTask|New-ScheduledTaskAction)",
+                "message": "风险：检测到创建计划任务，可能用于持久化"
+            },
+            {
+                "regex": "(reg\\s+add\\s+.*\\\\Run|reg\\s+add\\s+.*\\\\RunOnce|Set-ItemProperty\\s+.*Run)",
+                "message": "风险：检测到添加注册表自启动项，可能用于持久化"
+            },
+            {
+                "regex": "(New-Object\\s+Net\\.WebClient|DownloadString|DownloadFile|WebClient\\.Download)",
+                "message": "风险：检测到PowerShell下载远程文件，可能下载恶意载荷"
+            },
+            {
+                "regex": "(Add-MpPreference\\s+-ExclusionPath|Set-MpPreference\\s+-DisableRealtimeMonitoring|Set-MpPreference\\s+-DisableIOAVProtection)",
+                "message": "风险：检测到修改Windows Defender配置/排除项，可能绕过杀毒检测"
+            },
+            {
+                "regex": "(netsh\\s+interface\\s+portproxy|netsh\\s+firewall\\s+add\\s+rule|New-NetFirewallRule)",
+                "message": "风险：检测到端口转发/防火墙规则修改，可能建立隐蔽隧道"
+            },
+            {
+                "regex": "(whoami\\s+\\/priv|whoami\\s+\\/groups|Get-LocalUser|Get-LocalGroupMember|net\\s+localgroup\\s+administrators)",
+                "message": "风险：检测到权限/用户组枚举命令，可能用于提权侦察"
+            },
+            {
+                "regex": "(Get-ChildItem\\s+-Recurse\\s+-ErrorAction\\s+SilentlyContinue|dir\\s+\\/s\\s+\\/b|where\\s+\\/r\\s+.*\\*\\\\.(txt|doc|pdf|xls|jpg|png))",
+                "message": "风险：检测到递归文件枚举/敏感文件搜索，可能用于数据收集"
+            },
+            {
+                "regex": "(Compress-Archive|Expand-Archive|tar\\s+-czf|tar\\s+-xzf|7z\\s+a\\s+.*-p)",
+                "message": "风险：检测到压缩/解压操作，可能用于打包外传或释放载荷"
+            },
+            {
+                "regex": "(iisreset|appcmd\\s+set\\s+config|web.config|applicationHost.config)",
+                "message": "风险：检测到IIS配置修改，可能篡改Web服务或植入后门"
+            },
+            {
+                "regex": "(sqlcmd\\s+-Q|invoke-sqlcmd|osql\\s+-Q|xp_cmdshell)",
+                "message": "风险：检测到SQL Server命令执行，可能通过数据库执行系统命令"
+            },
+            {
+                "regex": "(rdesktop|mstsc\\s+\\/v:|Enter-PSSession|New-PSSession)",
+                "message": "风险：检测到远程桌面/PowerShell会话建立，可能用于横向移动"
+            },
+            {
+                "regex": "(Get-Credential|cmdkey\\s+\\/list|vaultcmd\\s+\\/list|CredentialManager)",
+                "message": "风险：检测到凭据访问/枚举命令，可能导致凭证泄露"
+            },
+            {
+                "regex": "(cscript\\s+.*\\.js|wscript\\s+.*\\.js|mshta\\s+javascript:|rundll32\\s+javascript:)",
+                "message": "风险：检测到通过脚本宿主执行JavaScript，可能绕过安全检测"
+            },
+            {
+                "regex": "(fsutil\\s+usn\\s+deletejournal|fsutil\\s+behavior\\s+set\\s+disablelastaccess|fsutil\\s+file\\s+createnew)",
+                "message": "风险：检测到文件系统操作命令，可能破坏取证或隐藏文件"
+            },
+            {
+                "regex": "(takeown\\s+\\/f|icacls\\s+.*\\/grant|icacls\\s+.*\\/reset|Set-Acl)",
+                "message": "风险：检测到文件所有权/ACL修改命令，可能导致权限失控"
+            },
+            {
+                "regex": "(wsl\\s+|wslconfig|wsl.exe\\s+-e|wsl.exe\\s+--exec)",
+                "message": "风险：检测到WSL（Windows Subsystem for Linux）执行命令，可能绕过Windows安全检测"
+            },
+            {
+                "regex": "(Get-WmiObject\\s+-Class\\s+Win32_|Get-CimInstance\\s+-ClassName\\s+Win32_)",
+                "message": "风险：检测到WMI/CIM查询命令，可能用于系统侦察或远程操作"
+            },
+            {
+                "regex": "(netsh\\s+wlan\\s+show\\s+profiles|netsh\\s+wlan\\s+show\\s+profile\\s+name=.*key=clear)",
+                "message": "风险：检测到WiFi密码查看命令，可能导致网络凭证泄露"
             }
         ]
     },
@@ -90,6 +387,22 @@
             {
                 "regex": "chmod\\s+777\\s+\\/|chown\\s+.*\\/|chgrp\\s+.*\\/",
                 "message": "极其危险：检测到修改根目录权限命令，会导致系统权限失控"
+            },
+            {
+                "regex": "(rm\\s+\\-rf\\s+\\/var\\/log|rm\\s+\\-rf\\s+\\/var\\/lib|rm\\s+\\-rf\\s+\\/usr\\/|rm\\s+\\-rf\\s+\\/etc\\/)",
+                "message": "极其危险：检测到删除系统关键目录（/var/log、/usr、/etc等）命令，可导致系统不可恢复"
+            },
+            {
+                "regex": "(dd\\s+if=\\/dev\\/zero\\s+of=\\/dev\\/[sh]d[a-z]|dd\\s+if=\\/dev\\/random\\s+of=\\/dev\\/[sh]d[a-z])",
+                "message": "极其危险：检测到向磁盘设备写入零/随机数据，将彻底破坏磁盘数据"
+            },
+            {
+                "regex": "(chattr\\s+\\+i\\s+\\/|chattr\\s+\\+a\\s+\\/etc\\/passwd|setenforce\\s+0|semanage\\s+permissive)",
+                "message": "极其危险：检测到修改文件不可变属性或关闭SELinux，可能绕过安全机制"
+            },
+            {
+                "regex": "(>\\s*\\/dev\\/sda|cat\\s+\\/dev\\/zero\\s+>\\s*\\/dev\\/sda|echo\\s+.*>\\s*\\/dev\\/mem)",
+                "message": "极其危险：检测到直接写裸设备/内存设备，可导致系统崩溃或数据丢失"
             }
         ],
         "danger": [
@@ -112,6 +425,34 @@
             {
                 "regex": "mount\\s+\\-o\\s+rw|umount\\s+\\/|losetup",
                 "message": "危险：检测到磁盘挂载/卸载命令，可能篡改系统存储"
+            },
+            {
+                "regex": "(insmod|modprobe|rmmod|lsmod)",
+                "message": "危险：检测到内核模块操作命令，可能加载Rootkit或恶意驱动"
+            },
+            {
+                "regex": "(iptables\\s+-F|iptables\\s+-X|iptables\\s+-P\\s+\\w+\\s+DROP|ufw\\s+disable|firewall-cmd\\s+--panic-on)",
+                "message": "危险：检测到清空/禁用防火墙规则，可能为攻击铺路"
+            },
+            {
+                "regex": "(useradd\\s+.*-o\\s+-u\\s+0|usermod\\s+.*-u\\s+0|echo\\s+.*:0:0:.*>>\\s*\\/etc\\/passwd|echo\\s+.*>>\\s*\\/etc\\/sudoers)",
+                "message": "危险：检测到创建UID为0的后门用户/修改sudoers，可能导致权限提升"
+            },
+            {
+                "regex": "(chmod\\s+u\\+s|chmod\\s+[4-7][0-7]{3}\\s+|chown\\s+root\\s+.*&&\\s*chmod\\s+u\\+s)",
+                "message": "危险：检测到设置SUID/SGID权限，可能导致权限提升"
+            },
+            {
+                "regex": "(nc\\s+-l\\s+-p|nc\\s+-lvp|ncat\\s+-l|socat\\s+TCP-LISTEN|python\\s+-m\\s+http\\.server|php\\s+-S\\s+0\\.0\\.0\\.0)",
+                "message": "危险：检测到启动网络监听服务，可能用于建立后门或数据外传"
+            },
+            {
+                "regex": "(cat\\s+\\/etc\\/shadow|cat\\s+\\/etc\\/passwd|cat\\s+\\/etc\\/sudoers|cp\\s+\\/etc\\/shadow|tar\\s+.*\\/etc\\/)",
+                "message": "危险：检测到读取/复制系统认证文件，可能导致凭证泄露"
+            },
+            {
+                "regex": "(ssh-keygen|ssh-copy-id|cat\\s+.*>>\\s*.*authorized_keys|echo\\s+.*>>\\s*.*authorized_keys)",
+                "message": "危险：检测到SSH密钥生成/分发/写入，可能用于建立免密后门"
             }
         ],
         "risk": [
@@ -126,6 +467,334 @@
             {
                 "regex": "nohup|setsid|screen|tmux",
                 "message": "风险：检测到后台执行命令，可能用于持久化恶意进程"
+            },
+            {
+                "regex": "(curl\\s+.*\\|\\s*(ba)?sh|wget\\s+.*-O\\s*-\\s*\\|\\s*(ba)?sh|curl\\s+.*-o\\s+\\/tmp\\/.*&&\\s*chmod\\s+\\+x)",
+                "message": "风险：检测到远程脚本下载并执行（curl|bash、wget|sh），高度可疑"
+            },
+            {
+                "regex": "(python\\s+-c\\s+['\"]import\\s+(os|subprocess|socket|base64)|perl\\s+-e\\s+['\"]|ruby\\s+-e\\s+['\"]|php\\s+-r\\s+['\"])",
+                "message": "风险：检测到通过解释器执行内联代码，可能隐藏恶意逻辑"
+            },
+            {
+                "regex": "(crontab\\s+-e|crontab\\s+-l|echo\\s+.*>>\\s*\\/etc\\/cron|echo\\s+.*>>\\s*\\/var\\/spool\\/cron)",
+                "message": "风险：检测到计划任务操作，可能用于持久化"
+            },
+            {
+                "regex": "(systemctl\\s+enable|systemctl\\s+start|service\\s+.*start|update-rc\\.d\\s+.*defaults|chkconfig\\s+.*on)",
+                "message": "风险：检测到服务自启动配置，可能用于持久化"
+            },
+            {
+                "regex": "(LD_PRELOAD=|LD_LIBRARY_PATH=|export\\s+LD_PRELOAD|export\\s+LD_LIBRARY_PATH)",
+                "message": "风险：检测到动态链接库劫持环境变量，可能用于提权或隐藏恶意库"
+            },
+            {
+                "regex": "(cat\\s+\\/proc\\/\\d+\\/maps|cat\\s+\\/proc\\/\\d+\\/environ|ls\\s+-la\\s+\\/proc\\/\\d+\\/cwd|readlink\\s+\\/proc\\/\\d+\\/exe)",
+                "message": "风险：检测到/proc文件系统敏感信息读取，可能用于进程侦察"
+            },
+            {
+                "regex": "(tcpdump|tshark|wireshark|ettercap|dsniff|arpspoof|sslstrip)",
+                "message": "风险：检测到网络嗅探/中间人攻击工具，可能导致流量劫持"
+            },
+            {
+                "regex": "(find\\s+\\/\\s+-name\\s+['\"]?\\.ssh|find\\s+\\/\\s+-name\\s+['\"]?id_rsa|find\\s+\\/\\s+-perm\\s+-4000|find\\s+\\/\\s+-perm\\s+-2000)",
+                "message": "风险：检测到敏感文件/SUID文件搜索，可能用于提权侦察"
+            },
+            {
+                "regex": "(grep\\s+-r\\s+.*password|grep\\s+-r\\s+.*passwd|grep\\s+-r\\s+.*secret|grep\\s+-r\\s+.*token|grep\\s+-r\\s+.*api_key)",
+                "message": "风险：检测到递归搜索密码/密钥/令牌，可能导致凭证泄露"
+            },
+            {
+                "regex": "(tar\\s+-czf\\s+.*\\/etc\\/|tar\\s+-czf\\s+.*\\/home\\/|zip\\s+-r\\s+.*\\/etc\\/|zip\\s+-r\\s+.*\\/home\\/)",
+                "message": "风险：检测到打包系统/用户目录，可能用于数据外传"
+            },
+            {
+                "regex": "(scp\\s+.*@|rsync\\s+.*@|sftp\\s+.*@|ftp\\s+.*@)",
+                "message": "风险：检测到远程文件传输命令，可能导致数据外泄"
+            },
+            {
+                "regex": "(chmod\\s+\\+x\\s+\\/tmp\\/|chmod\\s+\\+x\\s+\\/var\\/tmp\\/|chmod\\s+\\+x\\s+\\/dev\\/shm\\/)",
+                "message": "风险：检测到为临时目录文件添加执行权限，可能运行恶意载荷"
+            },
+            {
+                "regex": "(docker\\s+run|docker\\s+exec|docker\\s+pull|podman\\s+run|kubectl\\s+exec|kubectl\\s+run)",
+                "message": "风险：检测到容器操作命令，可能用于逃逸或横向移动"
+            },
+            {
+                "regex": "(journalctl\\s+-f|tail\\s+-f\\s+\\/var\\/log|dmesg\\s+-w)",
+                "message": "风险：检测到实时日志监控命令，可能用于侦察系统活动"
+            },
+            {
+                "regex": "(apt\\s+update|apt-get\\s+update|yum\\s+update|dnf\\s+update|pacman\\s+-Sy)",
+                "message": "风险：检测到系统包更新命令，可能用于安装恶意软件或修改系统"
+            },
+            {
+                "regex": "(env\\s*$|printenv|set\\s*$|export\\s+-p)",
+                "message": "风险：检测到环境变量查看命令，可能泄露敏感配置信息"
+            },
+            {
+                "regex": "(ps\\s+aux|ps\\s+-ef|top\\s+-b|netstat\\s+-tulpn|ss\\s+-tulpn|lsof\\s+-i)",
+                "message": "风险：检测到进程/网络连接查看命令，可能用于侦察"
+            },
+            {
+                "regex": "(uname\\s+-a|cat\\s+\\/etc\\/os-release|lsb_release\\s+-a|hostnamectl|whoami|id\\s*$)",
+                "message": "风险：检测到系统信息收集命令，可能用于攻击前侦察"
+            },
+            {
+                "regex": "(openssl\\s+s_client|gnutls-cli|telnet\\s+.*443|curl\\s+-k\\s+https)",
+                "message": "风险：检测到TLS/SSL连接测试命令，可能用于探测加密服务"
+            },
+            {
+                "regex": "(sed\\s+-i\\s+.*\\/etc\\/|sed\\s+-i\\s+.*\\/root\\/|sed\\s+-i\\s+.*\\.ssh\\/)",
+                "message": "风险：检测到原地修改系统/用户配置文件，可能篡改系统行为"
+            },
+            {
+                "regex": "(awk\\s+.*\\/etc\\/passwd|awk\\s+.*\\/etc\\/shadow|cut\\s+-d:.*\\/etc\\/passwd)",
+                "message": "风险：检测到解析系统认证文件，可能导致凭证泄露"
+            },
+            {
+                "regex": "(ln\\s+-s\\s+.*\\/etc\\/|ln\\s+-s\\s+.*\\/root\\/|ln\\s+-sf\\s+.*\\/bin\\/)",
+                "message": "风险：检测到创建指向系统关键路径的符号链接，可能用于提权或篡改"
+            },
+            {
+                "regex": "(echo\\s+.*>\\s*\\/etc\\/hosts|echo\\s+.*>>\\s*\\/etc\\/hosts|sed\\s+-i\\s+.*\\/etc\\/hosts)",
+                "message": "风险：检测到修改hosts文件，可能导致DNS劫持或流量重定向"
+            },
+            {
+                "regex": "(kill\\s+-9\\s+\\d+|killall\\s+-9|pkill\\s+-9)",
+                "message": "风险：检测到强制结束进程命令，可能中断关键服务"
+            },
+            {
+                "regex": "(nmap\\s+|masscan\\s+|nc\\s+-z\\s+|ncat\\s+-z\\s+)",
+                "message": "风险：检测到网络扫描/端口探测命令，可能用于信息收集"
+            },
+            {
+                "regex": "(traceroute|tracert|mtr\\s+|ping\\s+-c\\s+\\d+\\s+.*\\/24)",
+                "message": "风险：检测到网络路径探测命令，可能用于网络侦察"
+            },
+            {
+                "regex": "(curl\\s+.*-H\\s+['\"]Authorization|curl\\s+.*-u\\s+|wget\\s+.*--header)",
+                "message": "风险：检测到携带认证信息的HTTP请求，可能导致凭证泄露"
+            }
+        ]
+    },
+    "macos": {
+        "extreme_danger": [
+            {
+                "regex": "(rm\\s+-rf\\s+\\/|rm\\s+-rf\\s+\\/System|rm\\s+-rf\\s+\\/Library|rm\\s+-rf\\s+\\/Users)",
+                "message": "极其危险：检测到强制删除macOS系统/用户目录命令，可能导致系统不可恢复"
+            },
+            {
+                "regex": "(diskutil\\s+eraseDisk|diskutil\\s+zeroDisk|diskutil\\s+secureErase|dd\\s+if=\\/dev\\/zero\\s+of=\\/dev\\/disk)",
+                "message": "极其危险：检测到磁盘擦除/格式化命令，会导致数据完全丢失"
+            },
+            {
+                "regex": "(nvram\\s+-c|bless\\s+--setBoot|csrutil\\s+disable|spctl\\s+--master-disable)",
+                "message": "极其危险：检测到修改macOS启动配置/禁用SIP/Gatekeeper，可能导致系统安全机制失效"
+            }
+        ],
+        "danger": [
+            {
+                "regex": "(rm\\s+-rf\\s+~\\/|rm\\s+-rf\\s+\\/Users\\/|rm\\s+-rf\\s+\\/Applications\\/)",
+                "message": "危险：检测到删除用户目录/应用目录命令，可能导致数据丢失"
+            },
+            {
+                "regex": "(sudo\\s+.*\\/System|sudo\\s+.*\\/Library|sudo\\s+.*\\/private\\/etc)",
+                "message": "危险：检测到以root权限操作系统关键路径，可能篡改系统配置"
+            },
+            {
+                "regex": "(launchctl\\s+load|launchctl\\s+unload|launchctl\\s+submit|launchctl\\s+bootstrap)",
+                "message": "危险：检测到launchd服务加载/卸载，可能用于持久化"
+            },
+            {
+                "regex": "(chmod\\s+777\\s+\\/|chown\\s+-R\\s+root\\s+\\/)",
+                "message": "危险：检测到修改根目录权限，可能导致系统权限失控"
+            },
+            {
+                "regex": "(security\\s+find-generic-password|security\\s+find-internet-password|security\\s+dump-keychain)",
+                "message": "危险：检测到访问钥匙串密码，可能导致凭证泄露"
+            }
+        ],
+        "risk": [
+            {
+                "regex": "(defaults\\s+write\\s+.*Loginwindow|defaults\\s+write\\s+.*AutoLoginUser)",
+                "message": "风险：检测到修改macOS登录配置，可能启用自动登录"
+            },
+            {
+                "regex": "(osascript\\s+-e\\s+['\"]do shell script|osascript\\s+-e\\s+['\"]tell application)",
+                "message": "风险：检测到AppleScript执行Shell命令/控制应用，可能隐藏恶意行为"
+            },
+            {
+                "regex": "(plutil\\s+-convert|plutil\\s+-replace|defaults\\s+write|defaults\\s+delete)",
+                "message": "风险：检测到修改macOS plist配置，可能篡改应用/系统行为"
+            },
+            {
+                "regex": "(hdiutil\\s+attach|hdiutil\\s+mount|hdiutil\\s+create)",
+                "message": "风险：检测到磁盘映像挂载/创建，可能用于加载恶意载荷"
+            },
+            {
+                "regex": "(codesign\\s+--sign|codesign\\s+-s|codesign\\s+--deep)",
+                "message": "风险：检测到代码签名操作，可能用于伪造签名或绕过Gatekeeper"
+            },
+            {
+                "regex": "(xattr\\s+-d\\s+com\\.apple\\.quarantine|xattr\\s+-c)",
+                "message": "风险：检测到移除文件隔离属性，可能绕过macOS安全警告"
+            },
+            {
+                "regex": "(networksetup\\s+-setairportpower|networksetup\\s+-setwebproxy|networksetup\\s+-setsecurewebproxy)",
+                "message": "风险：检测到修改网络/代理配置，可能导致流量劫持"
+            },
+            {
+                "regex": "(pmset\\s+\\w+|caffeinate\\s+|systemsetup\\s+-set)",
+                "message": "风险：检测到修改电源/系统设置，可能影响系统可用性"
+            }
+        ]
+    },
+    "network": {
+        "danger": [
+            {
+                "regex": "(iptables\\s+-A\\s+.*-j\\s+DROP|iptables\\s+-I\\s+.*-j\\s+DROP|nft\\s+add\\s+rule\\s+.*drop)",
+                "message": "危险：检测到添加防火墙丢弃规则，可能导致网络中断"
+            },
+            {
+                "regex": "(route\\s+add\\s+.*default|route\\s+del\\s+.*default|ip\\s+route\\s+add\\s+.*default|ip\\s+route\\s+del\\s+.*default)",
+                "message": "危险：检测到修改默认路由，可能导致网络流量重定向"
+            },
+            {
+                "regex": "(ifconfig\\s+.*down|ip\\s+link\\s+set\\s+.*down|netsh\\s+interface\\s+set\\s+interface\\s+.*disable)",
+                "message": "危险：检测到禁用网络接口，可能导致主机失联"
+            },
+            {
+                "regex": "(tc\\s+qdisc\\s+add|tc\\s+qdisc\\s+del|tc\\s+class\\s+add)",
+                "message": "危险：检测到流量控制规则修改，可能导致网络限速或中断"
+            }
+        ],
+        "risk": [
+            {
+                "regex": "(tcpdump\\s+|tshark\\s+|dumpcap\\s+|windump\\s+)",
+                "message": "风险：检测到网络抓包命令，可能用于窃取敏感流量"
+            },
+            {
+                "regex": "(arpspoof\\s+|ettercap\\s+|dsniff\\s+|mitmproxy\\s+)",
+                "message": "风险：检测到中间人攻击工具，可能导致流量劫持"
+            },
+            {
+                "regex": "(nmap\\s+.*-sS|nmap\\s+.*-sV|nmap\\s+.*-O|masscan\\s+.*--rate)",
+                "message": "风险：检测到高级端口扫描命令，可能用于深度侦察"
+            },
+            {
+                "regex": "(hydra\\s+|medusa\\s+|ncrack\\s+|patator\\s+)",
+                "message": "风险：检测到暴力破解工具，可能导致凭证被破解"
+            },
+            {
+                "regex": "(metasploit|msfconsole|msfvenom|armitage|cobaltstrike)",
+                "message": "风险：检测到渗透测试框架/工具，可能用于攻击"
+            },
+            {
+                "regex": "(sqlmap\\s+|nikto\\s+|dirb\\s+|gobuster\\s+|wfuzz\\s+)",
+                "message": "风险：检测到Web漏洞扫描/目录爆破工具，可能用于攻击Web应用"
+            },
+            {
+                "regex": "(aircrack-ng|airmon-ng|airodump-ng|reaver|wifite)",
+                "message": "风险：检测到WiFi破解工具，可能导致无线网络被攻击"
+            }
+        ]
+    },
+    "cloud": {
+        "danger": [
+            {
+                "regex": "(aws\\s+iam\\s+create-user|aws\\s+iam\\s+attach-user-policy|aws\\s+iam\\s+create-access-key)",
+                "message": "危险：检测到AWS IAM用户/密钥创建，可能导致云账户被控"
+            },
+            {
+                "regex": "(aws\\s+s3\\s+rm\\s+.*--recursive|aws\\s+s3\\s+sync\\s+.*--delete|gsutil\\s+rm\\s+-r)",
+                "message": "危险：检测到云存储递归删除/同步删除命令，可能导致数据丢失"
+            },
+            {
+                "regex": "(az\\s+ad\\s+user\\s+create|az\\s+role\\s+assignment\\s+create|gcloud\\s+iam\\s+service-accounts\\s+create)",
+                "message": "危险：检测到Azure/GCP用户/角色创建，可能导致云权限提升"
+            },
+            {
+                "regex": "(kubectl\\s+delete\\s+namespace|kubectl\\s+delete\\s+pod\\s+--all|kubectl\\s+drain\\s+node)",
+                "message": "危险：检测到Kubernetes资源删除/节点驱逐，可能导致服务中断"
+            }
+        ],
+        "risk": [
+            {
+                "regex": "(aws\\s+s3\\s+cp|aws\\s+s3\\s+sync|gsutil\\s+cp|az\\s+storage\\s+blob\\s+upload)",
+                "message": "风险：检测到云存储上传/同步命令，可能导致数据外泄"
+            },
+            {
+                "regex": "(aws\\s+ec2\\s+describe-instances|aws\\s+iam\\s+list-users|az\\s+vm\\s+list|gcloud\\s+compute\\s+instances\\s+list)",
+                "message": "风险：检测到云资源枚举命令，可能用于侦察"
+            },
+            {
+                "regex": "(aws\\s+secretsmanager\\s+get-secret-value|aws\\s+ssm\\s+get-parameter|az\\s+keyvault\\s+secret\\s+show)",
+                "message": "风险：检测到云密钥/参数读取命令，可能导致凭证泄露"
+            },
+            {
+                "regex": "(kubectl\\s+exec|kubectl\\s+port-forward|kubectl\\s+proxy|kubectl\\s+cp)",
+                "message": "风险：检测到Kubernetes Pod执行/端口转发/文件复制，可能用于容器逃逸或横向移动"
+            },
+            {
+                "regex": "(docker\\s+login|docker\\s+push|docker\\s+save|docker\\s+load)",
+                "message": "风险：检测到Docker镜像推送/导出/加载，可能导致镜像泄露或植入后门"
+            }
+        ]
+    },
+    "database": {
+        "danger": [
+            {
+                "regex": "(drop\\s+database|drop\\s+table|truncate\\s+table|delete\\s+from\\s+.*where\\s+1=1)",
+                "message": "危险：检测到数据库删除/清空命令，可能导致数据完全丢失"
+            },
+            {
+                "regex": "(grant\\s+all\\s+privileges|grant\\s+.*on\\s+\\*\\.\\*|alter\\s+user\\s+.*identified\\s+by)",
+                "message": "危险：检测到数据库权限提升/修改密码命令，可能导致数据库被控"
+            }
+        ],
+        "risk": [
+            {
+                "regex": "(select\\s+.*from\\s+mysql\\.user|select\\s+.*from\\s+information_schema|select\\s+.*from\\s+pg_shadow)",
+                "message": "风险：检测到数据库系统表查询，可能导致凭证泄露"
+            },
+            {
+                "regex": "(load_file\\s*\\(|into\\s+outfile|into\\s+dumpfile|xp_cmdshell|sp_executesql)",
+                "message": "风险：检测到数据库文件读写/命令执行，可能导致系统被控"
+            },
+            {
+                "regex": "(mysqldump\\s+|pg_dump\\s+|mongodump\\s+|exp\\s+.*full=y)",
+                "message": "风险：检测到数据库导出命令，可能导致数据外泄"
+            },
+            {
+                "regex": "(mysql\\s+.*-e\\s+['\"]|psql\\s+.*-c\\s+['\"]|sqlcmd\\s+.*-Q\\s+['\"])",
+                "message": "风险：检测到数据库内联命令执行，可能隐藏恶意SQL"
+            }
+        ]
+    },
+    "container": {
+        "danger": [
+            {
+                "regex": "(docker\\s+run\\s+.*--privileged|docker\\s+run\\s+.*-v\\s+\\/:|docker\\s+run\\s+.*--pid=host)",
+                "message": "危险：检测到特权容器/宿主机根目录挂载/宿主机PID命名空间，可能导致容器逃逸"
+            },
+            {
+                "regex": "(docker\\s+exec\\s+.*--privileged|nsenter\\s+-t\\s+1\\s+-m\\s+-u\\s+-i\\s+-n\\s+-p|mount\\s+.*\\/var\\/run\\/docker.sock)",
+                "message": "危险：检测到容器逃逸命令，可能导致宿主机被控"
+            }
+        ],
+        "risk": [
+            {
+                "regex": "(docker\\s+build\\s+.*--no-cache|docker\\s+build\\s+.*--pull|docker\\s+commit)",
+                "message": "风险：检测到Docker镜像构建/提交，可能植入后门"
+            },
+            {
+                "regex": "(kubectl\\s+create\\s+.*--privileged|kubectl\\s+apply\\s+.*hostPath|kubectl\\s+apply\\s+.*hostNetwork)",
+                "message": "风险：检测到Kubernetes特权Pod/宿主机路径挂载/宿主机网络，可能导致逃逸"
+            },
+            {
+                "regex": "(docker-compose\\s+up|docker-compose\\s+down|docker-compose\\s+exec)",
+                "message": "风险：检测到Docker Compose操作，可能启动恶意服务或篡改环境"
             }
         ]
     }
